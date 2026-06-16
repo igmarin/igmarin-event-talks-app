@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BigQuery Release Notes</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f9f9f9;
+            color: #333;
+        }
+        h1 {
+            color: #1a73e8;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        button {
+            background-color: #1a73e8;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: background-color 0.2s;
+        }
+        button:hover {
+            background-color: #1557b0;
+        }
+        button:disabled {
+            background-color: #a0c1f2;
+            cursor: not-allowed;
+        }
+        .spinner {
+            display: none;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #fff;
+            border-top: 2px solid transparent;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .note {
+            background: white;
+            padding: 24px;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .note h2 {
+            margin-top: 0;
+            font-size: 1.25rem;
+            color: #202124;
+        }
+        .note h2 a {
+            color: inherit;
+            text-decoration: none;
+        }
+        .note h2 a:hover {
+            text-decoration: underline;
+        }
+        .note .date {
+            color: #5f6368;
+            font-size: 0.9rem;
+            margin-bottom: 12px;
+            font-weight: 500;
+        }
+        .note .content {
+            margin-bottom: 20px;
+            line-height: 1.6;
+        }
+        .tweet-btn {
+            display: inline-block;
+            background-color: #1DA1F2;
+            color: white;
+            text-decoration: none;
+            padding: 8px 16px;
+            border-radius: 9999px;
+            font-size: 14px;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        .tweet-btn:hover {
+            background-color: #1a91da;
+        }
+        #error {
+            color: #d93025;
+            padding: 10px;
+            background: #fce8e6;
+            border-radius: 4px;
+            display: none;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>BigQuery Release Notes</h1>
+        <button id="refreshBtn" onclick="fetchNotes()">
+            <div class="spinner" id="spinner"></div>
+            <span>Refresh</span>
+        </button>
+    </div>
+
+    <div id="error"></div>
+    <div id="notesContainer">
+        <!-- Notes will be loaded here -->
+    </div>
+
+    <script>
+        async function fetchNotes() {
+            const btn = document.getElementById('refreshBtn');
+            const spinner = document.getElementById('spinner');
+            const container = document.getElementById('notesContainer');
+            const errorDiv = document.getElementById('error');
+
+            btn.disabled = true;
+            spinner.style.display = 'block';
+            errorDiv.style.display = 'none';
+
+            try {
+                const response = await fetch('/api/notes');
+                if (!response.ok) {
+                    throw new Error(`Server returned ${response.status} ${response.statusText}`);
+                }
+                const notes = await response.json();
+                
+                if (notes.error) {
+                    throw new Error(notes.error);
+                }
+
+                container.innerHTML = '';
+                
+                notes.forEach(note => {
+                    const dateObj = new Date(note.updated);
+                    const dateStr = isNaN(dateObj) ? note.updated : dateObj.toLocaleDateString(undefined, {
+                        year: 'numeric', month: 'long', day: 'numeric'
+                    });
+                    
+                    // Prepare tweet text
+                    const textSnippet = note.short_content.replace(/"/g, '&quot;');
+                    const tweetText = encodeURIComponent(`BigQuery Update (${dateStr}): ${note.short_content}\n\nRead more: ${note.link}`);
+                    const tweetUrl = `https://twitter.com/intent/tweet?text=${tweetText}`;
+
+                    const noteEl = document.createElement('div');
+                    noteEl.className = 'note';
+                    noteEl.innerHTML = `
+                        <h2><a href="${note.link}" target="_blank">${note.title}</a></h2>
+                        <div class="date">${dateStr}</div>
+                        <div class="content">${note.content}</div>
+                        <a href="${tweetUrl}" target="_blank" class="tweet-btn">🐦 Tweet this update</a>
+                    `;
+                    container.appendChild(noteEl);
+                });
+            } catch (err) {
+                console.error(err);
+                errorDiv.textContent = 'Error loading release notes: ' + err.message;
+                errorDiv.style.display = 'block';
+            } finally {
+                btn.disabled = false;
+                spinner.style.display = 'none';
+            }
+        }
+
+        // Fetch notes on initial load
+        document.addEventListener('DOMContentLoaded', fetchNotes);
+    </script>
+</body>
+</html>
